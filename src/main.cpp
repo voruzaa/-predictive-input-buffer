@@ -298,8 +298,6 @@ namespace {
         bool robotAutoRelease = false;  // v2.12: robot auto-release (practice mode only)
         bool autoNormalRuns = false; // v2.14: let auto-release work outside practice too
         CCLabelBMFont* autoTag = nullptr;  // v2.14: on-screen "AUTO-RELEASE ON" tag
-        CCLabelBMFont* watermark = nullptr;  // v2.46: always-on "Click Before Frames" label while the buffer is on
-        bool usedThisAttempt = false;      // v2.46: the buffer was on at some point of this attempt
         bool learn = true;           // v2.13: per-level memory learned from your runs
         bool fullState = true;       // v2.11.1: copy the full v2.8 player state into the ghost
         int orbWindow = 16;          // v2.6: how far ahead (ticks) an orb may be for that
@@ -859,20 +857,6 @@ namespace {
         }
     }
 
-    // v2.14: a run outside practice where auto-release can press for you is marked on screen.
-    // v2.46 watermark: whenever the buffer is on (any stage but OFF) the level shows it, and
-    // can't be turned off, so runs made with the mod are recognisable.
-    void refreshWatermark() {
-        if (!buf.watermark) {
-            return;
-        }
-        // hidden in practice mode (practice runs can't be submitted, and on phones it sat on the
-        // checkpoint buttons); always shown in normal mode while the buffer is on
-        auto* layer = GameManager::get()->m_playLayer;
-        buf.watermark->setVisible(buf.enabled && !(layer && layer->m_isPracticeMode));
-        buf.watermark->setString(fmt::format("CBF  |  {}", stageText()).c_str());
-    }
-
     void refreshAutoTag() {
         if (!buf.autoTag) {
             return;
@@ -978,7 +962,6 @@ namespace {
         buf.panelLines.clear();
         buf.pathNode = nullptr;
         buf.autoTag = nullptr;
-        buf.watermark = nullptr;
         buf.simulating = false;
         buf.injecting = false;
         buf.rapid = 0;
@@ -4902,7 +4885,6 @@ namespace {
         Mod::get()->setSavedValue("stage", buf.stage);  // v2.58: one stage for every level, kept on restart
         say("Stage (6) -> {}", stageText());
         refreshAutoTag();
-        refreshWatermark();
         refreshPanel();
     }
 
@@ -12198,7 +12180,6 @@ private:
             readSettings();
             saveProfile();
             refreshHeatmap();
-            refreshWatermark();
             refreshAutoTag();
         }
         else {
@@ -12223,7 +12204,6 @@ private:
         if (i == static_cast<int>(std::size(STAGE_BTN))) {
             buf.perMode = true;
             saveModeTicks();
-            refreshWatermark();
             refreshPanel();
             say("stage -> Custom (per-mode frames)");
         }
@@ -12827,23 +12807,6 @@ class $modify(BufPlayLayer, PlayLayer) {
         this->addChild(buf.panel);
         refreshPanel();
 
-        // v2.95: the watermark is back (v2.92 had dropped it), shorter and smaller than before;
-        // on phones smaller still, so it doesn't sit on the touch controls
-#ifdef GEODE_IS_MOBILE
-        constexpr float WATERMARK_SCALE = 0.18f;
-#else
-        constexpr float WATERMARK_SCALE = 0.22f;
-#endif
-        buf.watermark = CCLabelBMFont::create("", "bigFont.fnt");
-        buf.watermark->setScale(WATERMARK_SCALE);
-        buf.watermark->setColor({ 150, 205, 255 });
-        buf.watermark->setOpacity(150);
-        buf.watermark->setAnchorPoint({ 0.f, 0.f });
-        buf.watermark->setPosition({ 4.f, 3.f });
-        buf.watermark->setZOrder(1000);
-        this->addChild(buf.watermark);
-        buf.usedThisAttempt = false;
-        refreshWatermark();
 
         buf.autoTag = CCLabelBMFont::create("AUTO INPUTS ON", "bigFont.fnt");
         buf.autoTag->setScale(0.24f);
@@ -12952,7 +12915,6 @@ class $modify(BufPlayLayer, PlayLayer) {
         benchFinish();
         benchNeedStart = true;
         endAttempt();
-        buf.usedThisAttempt = false;
         // v2.84: same on a restart (R, checkpoints, practice): never start an attempt with the
         // game holding a button you already let go of
         // v2.86: the game also restarts the attempt while the level is still loading; sending
@@ -12998,7 +12960,6 @@ class $modify(BufPlayLayer, PlayLayer) {
 
     void togglePracticeMode(bool practiceMode) {
         PlayLayer::togglePracticeMode(practiceMode);
-        refreshWatermark();
         refreshAutoTag();
     }
 
@@ -13173,9 +13134,6 @@ class $modify(BufPlayerObject, PlayerObject) {
                 runTriggerChecks(layer);  // v2.84
             }
             ++logClock;
-            if (buf.enabled) {
-                buf.usedThisAttempt = true;
-            }
             // test 93: at most 10 times a second (a busy log redrew every label every physics step)
             static int lastPanel = -1000;
             if (buf.panelDirty && (tickCount - lastPanel >= 24 || tickCount < lastPanel)) {
