@@ -1,5 +1,8 @@
 # Click Before Frames (Geode)
 
+## What is this fork?
+A modified version of the original Click Before Frames mod (https://github.com/raresdalas1009/-predictive-input-buffer), without the normal mode watermark. (Use responsibly, any completion with this mod enabled does not count as legitemate!)
+
 ## Keys
 6 cycle stage | 7 menu | F8 copy the console log | F9 open/close the in-game console | F10 path view | F11 forget this level's memory
 
